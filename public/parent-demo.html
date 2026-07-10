@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>父页面 postMessage 示例</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      display: grid;
+      grid-template-columns: 390px 1fr;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+
+    aside {
+      min-width: 0;
+      padding: 16px;
+      border-right: 1px solid rgba(148, 163, 184, .25);
+      background: #111827;
+      overflow: auto;
+    }
+
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #020617;
+    }
+
+    label {
+      display: block;
+      margin-top: 12px;
+      margin-bottom: 6px;
+      color: #cbd5e1;
+      font-size: 13px;
+    }
+
+    input,
+    textarea,
+    select,
+    button {
+      width: 100%;
+      border: 1px solid rgba(148, 163, 184, .35);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #020617;
+      color: #e5e7eb;
+    }
+
+    textarea {
+      min-height: 280px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      line-height: 1.45;
+    }
+
+    button {
+      margin-top: 12px;
+      cursor: pointer;
+      background: #2563eb;
+      border-color: #2563eb;
+    }
+
+    button.secondary {
+      background: #1f2937;
+      border-color: rgba(148, 163, 184, .35);
+    }
+
+    button:hover {
+      filter: brightness(1.1);
+    }
+
+    pre {
+      white-space: pre-wrap;
+      max-height: 180px;
+      overflow: auto;
+      padding: 10px;
+      border-radius: 8px;
+      background: #020617;
+      font-size: 12px;
+    }
+
+    .hint {
+      color: #94a3b8;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+
+<body>
+  <aside>
+    <h2>父页面示例</h2>
+    <p>这个页面将文件内容通过 <code>iframe.contentWindow.postMessage</code> 发送给 Monaco 编辑器。</p>
+
+    <label for="exampleType">示例类型</label>
+    <select id="exampleType">
+      <option value="typescript" selected>TypeScript</option>
+      <option value="javascript">JavaScript</option>
+      <option value="java">Java</option>
+      <option value="vue">Vue</option>
+      <option value="react">React TSX</option>
+      <option value="sql">SQL</option>
+      <option value="json">JSON</option>
+      <option value="html">HTML</option>
+      <option value="css">CSS</option>
+      <option value="markdown">Markdown</option>
+    </select>
+    <div class="hint">切换类型会自动填充文件名和示例代码。</div>
+
+    <label for="fileName">文件名</label>
+    <input id="fileName" value="src/hello.ts" />
+
+    <label for="language">语言（可选）</label>
+    <select id="language">
+      <option value="">按文件名推断</option>
+      <option value="typescript" selected>typescript</option>
+      <option value="javascript">javascript</option>
+      <option value="java">java</option>
+      <option value="vue">vue</option>
+      <option value="react">react</option>
+      <option value="sql">sql</option>
+      <option value="json">json</option>
+      <option value="html">html</option>
+      <option value="css">css</option>
+      <option value="markdown">markdown</option>
+    </select>
+
+    <label for="content">代码内容</label>
+    <textarea id="content"></textarea>
+
+    <button id="sendBtn">发送文件到 iframe</button>
+    <button id="formatBtn" class="secondary">请求格式化</button>
+    <button id="themeBtn" class="secondary">切换深/浅主题</button>
+
+    <h3>来自 iframe 的事件</h3>
+    <pre id="log">等待事件...</pre>
+  </aside>
+
+  <iframe id="editorFrame" src="index.html"></iframe>
+
+  <script>
+    const frame = document.querySelector('#editorFrame');
+    const exampleType = document.querySelector('#exampleType');
+    const fileName = document.querySelector('#fileName');
+    const language = document.querySelector('#language');
+    const content = document.querySelector('#content');
+    const log = document.querySelector('#log');
+    let dark = true;
+
+    const examples = {
+      typescript: {
+        fileName: 'src/hello.ts',
+        language: 'typescript',
+        content: `type User = {
+  id: number;
+  name: string;
+};
+
+const user: User = {
+  id: 1,
+  name: 'Arena',
+};
+
+console.log(\`Hello \${user.name}\`);
+`,
+      },
+      javascript: {
+        fileName: 'src/hello.js',
+        language: 'javascript',
+        content: `const user = {
+  id: 1,
+  name: 'Arena',
+};
+
+function sayHello(person) {
+  return \`Hello \${person.name}\`;
+}
+
+console.log(sayHello(user));
+`,
+      },
+      java: {
+        fileName: 'src/main/java/com/example/HelloWorld.java',
+        language: 'java',
+        content: `package com.example;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
+public class HelloWorld {
+    public static void main(String[] args) {
+        User user = new User(1L, "Arena");
+        System.out.println("Hello " + user.name());
+        System.out.println("Now: " + LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+    }
+
+    record User(Long id, String name) {}
+}
+`,
+      },
+      vue: {
+        fileName: 'src/App.vue',
+        language: 'vue',
+        content: `<template>
+  <main class="page">
+    <h1>{{ title }}</h1>
+    <button @click="count++">Clicked {{ count }} times</button>
+  </main>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue';
+
+const title = 'Hello Vue + Monaco';
+const count = ref(0);
+<\/script>
+
+<style scoped>
+.page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  gap: 16px;
+}
+button {
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #42b883;
+  color: white;
+}
+</style>
+`,
+      },
+      react: {
+        fileName: 'src/App.tsx',
+        language: 'react',
+        content: `import { useMemo, useState } from 'react';
+
+type User = {
+  id: number;
+  name: string;
+};
+
+export default function App() {
+  const [count, setCount] = useState(0);
+  const user = useMemo<User>(() => ({ id: 1, name: 'Arena' }), []);
+
+  return (
+    <main className="app">
+      <h1>Hello {user.name}</h1>
+      <button onClick={() => setCount((value) => value + 1)}>
+        Clicked {count} times
+      </button>
+    </main>
+  );
+}
+`,
+      },
+      sql: {
+        fileName: 'db/report.sql',
+        language: 'sql',
+        content: `CREATE TABLE users (
+  id BIGINT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO users (id, name, email)
+VALUES
+  (1, 'Arena', 'arena@example.com'),
+  (2, 'Monaco', 'monaco@example.com');
+
+SELECT
+  id,
+  name,
+  email,
+  created_at
+FROM users
+WHERE created_at >= CURRENT_DATE - INTERVAL '7 days'
+ORDER BY created_at DESC;
+`,
+      },
+      json: {
+        fileName: 'package.json',
+        language: 'json',
+        content: `{
+  "name": "monaco-iframe-editor",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "monaco-editor": "^0.52.2"
+  }
+}
+`,
+      },
+      html: {
+        fileName: 'public/index.html',
+        language: 'html',
+        content: `<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Hello Monaco</title>
+  </head>
+  <body>
+    <h1>Hello Monaco</h1>
+  </body>
+</html>
+`,
+      },
+      css: {
+        fileName: 'src/style.css',
+        language: 'css',
+        content: `:root {
+  font-family: system-ui, sans-serif;
+  color: #0f172a;
+}
+
+.card {
+  border-radius: 12px;
+  padding: 16px;
+  background: linear-gradient(135deg, #60a5fa, #a78bfa);
+  color: white;
+}
+`,
+      },
+      markdown: {
+        fileName: 'README.md',
+        language: 'markdown',
+        content: `# Monaco iframe Editor
+
+父页面可以通过 \`postMessage\` 向 iframe 发送代码文件。
+
+- 支持 Java
+- 支持 Vue
+- 支持 React TSX
+- 支持 SQL
+`,
+      },
+    };
+
+    function applyExample(type) {
+      const example = examples[type];
+      if (!example) return;
+      fileName.value = example.fileName;
+      language.value = example.language;
+      content.value = example.content;
+    }
+
+    window.addEventListener('message', (event) => {
+      log.textContent = JSON.stringify(event.data, null, 2);
+    });
+
+    exampleType.addEventListener('change', () => {
+      applyExample(exampleType.value);
+    });
+
+    document.querySelector('#sendBtn').addEventListener('click', () => {
+      frame.contentWindow.postMessage({
+        type: 'MONACO_RENDER_FILE',
+        payload: {
+          name: fileName.value,
+          content: content.value,
+          language: language.value || undefined,
+          readOnly: false,
+        },
+      }, '*');
+    });
+
+    document.querySelector('#formatBtn').addEventListener('click', () => {
+      frame.contentWindow.postMessage({ type: 'MONACO_FORMAT' }, '*');
+    });
+
+    document.querySelector('#themeBtn').addEventListener('click', () => {
+      dark = !dark;
+      frame.contentWindow.postMessage({
+        type: 'MONACO_SET_THEME',
+        payload: { theme: dark ? 'vs-dark' : 'vs' },
+      }, '*');
+    });
+
+    frame.addEventListener('load', () => {
+      applyExample('typescript');
+      setTimeout(() => document.querySelector('#sendBtn').click(), 100);
+    });
+  </script>
+</body>
+
+</html>
